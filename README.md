@@ -4,7 +4,7 @@ Repositorio central del laboratorio portátil de ingeniería biomédica, adquisi
 
 ## Arquitectura del Sistema
 
-* **Estación Base:** Laptop Honor (Intel Core i5, 8 GB RAM) con Debian 13 (Trixie) mínimo en TTY, Neovim y entorno virtual Python (`~/lab`).
+* **Estación Base:** Laptop Honor (Intel Core i5, 8 GB RAM) con Debian 13 (Trixie) mínimo en TTY, Neovim y entorno virtual Python (`~/venvs/lab`).
 * **Nodo Embebido:** Arduino UNO Q (MPU Qualcomm Dragonwing QRB2210 con Debian Linux vía SSH + MCU STM32U585 en tiempo real para adquisición determinista).
 * **Ruta Bioeléctrica en Dos Etapas:**
   1. **Etapa 1 (Validación y BCI por turnos):** `AD8232` + `ADS1115` (I2C, `ALERT/RDY`) + electrodos Ag/AgCl para validación de pipeline con **ECG**, seguido de control discreto por **EOG** ($F_{p1}$) y **SSVEP** ($O_z$ a $12\text{ Hz}$).
@@ -38,8 +38,8 @@ lab/
 ## Aprovisionamiento Base (Debian 13)
 
 ```bash
-python3 -m venv ~/lab
-source ~/lab/bin/activate
+python3 -m venv ~/venvs/lab
+source ~/venvs/lab/bin/activate
 pip install -r requirements.txt
 pip install -e .          # instala src/labbio en modo editable
 pytest                    # corre la validación sintética
