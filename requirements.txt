@@ -1,0 +1,10 @@
+numpy
+scipy
+matplotlib
+pyqtgraph
+jupyter
+control
+neurokit2
+scikit-learn
+pyserial
+pytest

@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Datos pesados: nunca al historial de Git
+data/raw/
+*.edf
+*.bdf
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.mat
+*.sr
+*.wav
+
+# Firmware / compilación
+build/
+*.o
+*.elf
+*.bin
+*.hex
+*.map
+
+# KiCad (respaldos y temporales)
+*-backups/
+*.kicad_prl
+fp-info-cache
+_autosave-*
+
+# Editor / sistema
+*.swp
+*~
+.DS_Store
