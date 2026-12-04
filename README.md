@@ -25,7 +25,7 @@ Toda adquisición sobre sujeto humano exige cumplir sin excepción:
 lab/
 ├── README.md          # Arquitectura, seguridad y guía del laboratorio
 ├── pyproject.toml     # Paquete instalable `labbio` + configuración de pytest
-├── requirements.txt   # Dependencias del entorno ~/lab
+├── requirements.txt   # Dependencias del entorno ~/venvs/lab
 ├── notes/             # Bitácoras semanales (notes/YYYY-Sxx.md)
 ├── docs/figs/         # Gráficas, capturas de PulseView, esquemáticos KiCad, .gif
 ├── src/
