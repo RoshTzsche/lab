@@ -7,4 +7,5 @@ control
 neurokit2
 scikit-learn
 pyserial
+msgpack
 pytest
