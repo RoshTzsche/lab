@@ -7,7 +7,7 @@ name = "labbio"
 version = "0.1.0"
 description = "Adquisición bioeléctrica, DSP y métricas de dinámica no lineal"
 requires-python = ">=3.11"
-dependencies = ["numpy", "scipy"]
+dependencies = ["numpy", "scipy", "msgpack"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
