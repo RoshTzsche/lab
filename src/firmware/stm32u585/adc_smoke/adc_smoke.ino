@@ -5,7 +5,7 @@
 The ADC of the Uno Q is 12 bits, Vref = 3.3V */
 void setup(){
     Monitor.begin(); // This is the monitor object 
-    analogReadResolution(12);
+    analogReadResolution(14);
 }
 
 void loop(){
