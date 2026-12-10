@@ -11,5 +11,5 @@ void setup(){
 void loop(){
     int raw = analogRead(A0);
     Monitor.println(raw);
-    delay(200);
+    delay(4);
 }
