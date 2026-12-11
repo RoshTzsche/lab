@@ -7,11 +7,10 @@ from matplotlib.animation import FuncAnimation
 
 VREF = 3.3
 MAX_ADC = 16383  # 14 bits: 2^14 - 1
-VENTANA = 300    # Muestras visibles en pantalla (~30 s a 5 Hz)
+VENTANA = 300    
 
 muestras = deque([0.0] * VENTANA, maxlen=VENTANA)
 ansi_escape = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
-
 
 def leer_stdin():
     for linea in sys.stdin:
