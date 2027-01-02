@@ -191,6 +191,10 @@ void tftInit() {
 
   writeCmdNoArgs(0x29);  // DISPON
   delay(100);
+
+    // Diagnostico temporal: pinta todo el lienzo en rojo 1 segundo
+  tftFillRect(0, 0, TFT_W, TFT_H, 0xF800);
+  delay(1000);
 }
 
 void tftFillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
