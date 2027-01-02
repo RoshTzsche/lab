@@ -14,16 +14,33 @@ void onTelemetry(String payload) {
   uiDirty = true;
 }
 
+// Separa campos delimitados por '|' sin usar strtok (thread-safe y sin dependencia de libc)
+char* nextField(char*& cursor) {
+  if (!cursor || *cursor == '\0') {
+    return nullptr;
+  }
+  char* start = cursor;
+  while (*cursor != '\0' && *cursor != '|') {
+    ++cursor;
+  }
+  if (*cursor == '|') {
+    *cursor = '\0';
+    ++cursor;
+  }
+  return start;
+}
+
 void processAndRender(const char* raw) {
   char buf[RX_BUF_SIZE];
   strncpy(buf, raw, RX_BUF_SIZE - 1);
   buf[RX_BUF_SIZE - 1] = '\0';
 
-  char* tokNet  = strtok(buf, "|");
-  char* tokIp   = strtok(nullptr, "|");
-  char* tokCpu  = strtok(nullptr, "|");
-  char* tokRam  = strtok(nullptr, "|");
-  char* tokTemp = strtok(nullptr, "|");
+  char* cursor  = buf;
+  char* tokNet  = nextField(cursor);
+  char* tokIp   = nextField(cursor);
+  char* tokCpu  = nextField(cursor);
+  char* tokRam  = nextField(cursor);
+  char* tokTemp = nextField(cursor);
 
   if (!tokNet || !tokIp || !tokCpu || !tokRam || !tokTemp) {
     return;
@@ -57,3 +74,4 @@ void loop() {
   }
   delay(20);
 }
+
