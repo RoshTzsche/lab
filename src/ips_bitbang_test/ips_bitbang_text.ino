@@ -1,4 +1,3 @@
-// Guardar como ~/lab/src/ips_bitbang_test/ips_bitbang_test.ino
 #include <Arduino.h>
 
 constexpr uint8_t PIN_RES = 8;
@@ -8,7 +7,11 @@ constexpr uint8_t PIN_SDA = 11;
 constexpr uint8_t PIN_SCL = 13;
 
 void sendByte(uint8_t b) {
-  shiftOut(PIN_SDA, PIN_SCL, MSBFIRST, b);
+  for (uint8_t mask = 0x80; mask != 0; mask >>= 1) {
+    digitalWrite(PIN_SDA, (b & mask) ? HIGH : LOW);
+    digitalWrite(PIN_SCL, HIGH);
+    digitalWrite(PIN_SCL, LOW);
+  }
 }
 
 void cmd0(uint8_t c) {
@@ -32,12 +35,15 @@ void cmd4(uint8_t c, uint8_t d0, uint8_t d1, uint8_t d2, uint8_t d3) {
   digitalWrite(PIN_DC, LOW);
   sendByte(c);
   digitalWrite(PIN_DC, HIGH);
-  sendByte(d0); sendByte(d1); sendByte(d2); sendByte(d3);
+  sendByte(d0);
+  sendByte(d1);
+  sendByte(d2);
+  sendByte(d3);
   digitalWrite(PIN_CS, HIGH);
 }
 
 void fillAll(uint16_t color) {
-  // Cubre toda la GRAM de 132x162 para eliminar problemas de offset
+  // Barre toda la GRAM (132x162) para descartar errores de offset
   cmd4(0x2A, 0x00, 0x00, 0x00, 131);
   cmd4(0x2B, 0x00, 0x00, 0x00, 161);
 
@@ -63,6 +69,7 @@ void setup() {
   pinMode(PIN_SCL, OUTPUT);
 
   digitalWrite(PIN_CS, HIGH);
+  digitalWrite(PIN_DC, HIGH);
   digitalWrite(PIN_SCL, LOW); // Modo 0: reloj inactivo en LOW
 
   // Reset por hardware
