@@ -4,11 +4,10 @@
 
 namespace {
 
-// 4 MHz es estable en protoboard con cables Dupont; SPI Modo 0, MSB primero
-const SPISettings kSpiCfg(4000000, MSBFIRST, SPI_MODE0);
+// 1 MHz para bring-up estable en protoboard; SPI Modo 0, MSB primero
+const SPISettings kSpiCfg(1000000, MSBFIRST, SPI_MODE0);
 
-// Fuente bitmap 5x7 (ASCII 32..95, formato columna-mayor: bit 0 = fila superior)
-// El caracter '^' (ASCII 94) se reemplaza por el simbolo de grado (°) para temperatura.
+// Fuente bitmap 5x7 (ASCII 32..95, columna-mayor; '^' se usa como grado °)
 const uint8_t kFont5x7[64][5] = {
   {0x00, 0x00, 0x00, 0x00, 0x00}, // ' ' (32)
   {0x00, 0x00, 0x5F, 0x00, 0x00}, // '!' (33)
@@ -72,39 +71,52 @@ const uint8_t kFont5x7[64][5] = {
   {0x00, 0x7F, 0x41, 0x41, 0x00}, // '[' (91)
   {0x02, 0x04, 0x08, 0x10, 0x20}, // '\' (92)
   {0x00, 0x41, 0x41, 0x7F, 0x00}, // ']' (93)
-  {0x00, 0x02, 0x05, 0x02, 0x00}, // '^' -> glifo personalizado de grado (°) (94)
+  {0x00, 0x02, 0x05, 0x02, 0x00}, // '^' -> simbolo de grado (°) (94)
   {0x40, 0x40, 0x40, 0x40, 0x40}  // '_' (95)
 };
 
-inline void sendCmd(uint8_t cmd) {
-  digitalWrite(TFT_PIN_DC, LOW);
+inline void writeCmdNoArgs(uint8_t cmd) {
   digitalWrite(TFT_PIN_CS, LOW);
+  digitalWrite(TFT_PIN_DC, LOW);
   SPI.transfer(cmd);
   digitalWrite(TFT_PIN_CS, HIGH);
 }
 
-inline void sendData(uint8_t data) {
-  digitalWrite(TFT_PIN_DC, HIGH);
+inline void writeCmd1(uint8_t cmd, uint8_t d0) {
   digitalWrite(TFT_PIN_CS, LOW);
-  SPI.transfer(data);
+  digitalWrite(TFT_PIN_DC, LOW);
+  SPI.transfer(cmd);
+  digitalWrite(TFT_PIN_DC, HIGH);
+  SPI.transfer(d0);
   digitalWrite(TFT_PIN_CS, HIGH);
 }
 
-void setWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
+inline void writeCmd4(uint8_t cmd, uint8_t d0, uint8_t d1, uint8_t d2, uint8_t d3) {
+  digitalWrite(TFT_PIN_CS, LOW);
+  digitalWrite(TFT_PIN_DC, LOW);
+  SPI.transfer(cmd);
+  digitalWrite(TFT_PIN_DC, HIGH);
+  SPI.transfer(d0);
+  SPI.transfer(d1);
+  SPI.transfer(d2);
+  SPI.transfer(d3);
+  digitalWrite(TFT_PIN_CS, HIGH);
+}
+
+// Configura CASET/RASET y deja CS en LOW tras RAMWR (0x2C) para transmitir pixeles
+void beginWindowWrite(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
   x0 += TFT_X_OFFSET;
   x1 += TFT_X_OFFSET;
   y0 += TFT_Y_OFFSET;
   y1 += TFT_Y_OFFSET;
 
-  sendCmd(0x2A); // CASET
-  sendData(x0 >> 8); sendData(x0 & 0xFF);
-  sendData(x1 >> 8); sendData(x1 & 0xFF);
+  writeCmd4(0x2A, x0 >> 8, x0 & 0xFF, x1 >> 8, x1 & 0xFF); // CASET
+  writeCmd4(0x2B, y0 >> 8, y0 & 0xFF, y1 >> 8, y1 & 0xFF); // RASET
 
-  sendCmd(0x2B); // RASET
-  sendData(y0 >> 8); sendData(y0 & 0xFF);
-  sendData(y1 >> 8); sendData(y1 & 0xFF);
-
-  sendCmd(0x2C); // RAMWR
+  digitalWrite(TFT_PIN_CS, LOW);
+  digitalWrite(TFT_PIN_DC, LOW);
+  SPI.transfer(0x2C); // RAMWR
+  digitalWrite(TFT_PIN_DC, HIGH);
 }
 
 int clampInt(int v, int lo, int hi) {
@@ -139,40 +151,45 @@ void drawProgressBar(uint16_t x, uint16_t y, uint16_t innerW, uint16_t innerH, i
 } // namespace
 
 void tftInit() {
+  SPI.begin();
+
+  // Configurar pines de control despues de SPI.begin() para asegurar control manual de CS
   pinMode(TFT_PIN_CS, OUTPUT);
   pinMode(TFT_PIN_DC, OUTPUT);
   pinMode(TFT_PIN_RES, OUTPUT);
   digitalWrite(TFT_PIN_CS, HIGH);
+  digitalWrite(TFT_PIN_DC, HIGH);
 
   // Reset hardware
-  digitalWrite(TFT_PIN_RES, LOW);
-  delay(20);
   digitalWrite(TFT_PIN_RES, HIGH);
-  delay(120);
-
-  SPI.begin();
+  delay(10);
+  digitalWrite(TFT_PIN_RES, LOW);
+  delay(50);
+  digitalWrite(TFT_PIN_RES, HIGH);
+  delay(150);
 
   SPI.beginTransaction(kSpiCfg);
-  sendCmd(0x01); // SWRESET
+  writeCmdNoArgs(0x01); // SWRESET
   SPI.endTransaction();
   delay(150);
 
   SPI.beginTransaction(kSpiCfg);
-  sendCmd(0x11); // SLPOUT
+  writeCmdNoArgs(0x11); // SLPOUT
   SPI.endTransaction();
-  delay(120);
+  delay(150);
 
   SPI.beginTransaction(kSpiCfg);
-  sendCmd(0x3A); sendData(0x05); // COLMOD: RGB565 (16 bits/pixel)
-
-  // MADCTL: 0x68 = Landscape (MV=1, MX=1) + orden BGR.
-  // Si queda de cabeza usa 0xA8; si rojo y azul salen invertidos quita 0x08 (usa 0x60 o 0xA0).
-  sendCmd(0x36); sendData(0x68);
-
-  sendCmd(0x21); // INVON: necesario en la mayoria de paneles IPS 0.96"
-  sendCmd(0x29); // DISPON
+  writeCmd1(0x3A, 0x05); // COLMOD: RGB565 (16 bits/pixel)
+  writeCmd1(0x36, 0x68); // MADCTL: Landscape + orden BGR
+  writeCmdNoArgs(0x21);  // INVON: inversion tipica en IPS 0.96"
+  writeCmdNoArgs(0x13);  // NORON: modo de visualizacion normal
   SPI.endTransaction();
   delay(20);
+
+  SPI.beginTransaction(kSpiCfg);
+  writeCmdNoArgs(0x29);  // DISPON
+  SPI.endTransaction();
+  delay(100);
 
   tftFillRect(0, 0, TFT_W, TFT_H, COL_BG);
 }
@@ -187,9 +204,7 @@ void tftFillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color)
   uint32_t total = static_cast<uint32_t>(w) * h;
 
   SPI.beginTransaction(kSpiCfg);
-  setWindow(x, y, x + w - 1, y + h - 1);
-  digitalWrite(TFT_PIN_DC, HIGH);
-  digitalWrite(TFT_PIN_CS, LOW);
+  beginWindowWrite(x, y, x + w - 1, y + h - 1);
   for (uint32_t i = 0; i < total; ++i) {
     SPI.transfer(hi);
     SPI.transfer(lo);
@@ -209,7 +224,6 @@ void tftDrawRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color)
 void tftDrawChar(uint16_t x, uint16_t y, char c, uint16_t fg, uint16_t bg) {
   if (x + 6 > TFT_W || y + 7 > TFT_H) return;
 
-  // Convertir minusculas a mayusculas para mantener la tabla compacta
   if (c >= 'a' && c <= 'z') c = static_cast<char>(c - ('a' - 'A'));
   if (c < 32 || c > 95) c = '?';
 
@@ -218,10 +232,7 @@ void tftDrawChar(uint16_t x, uint16_t y, char c, uint16_t fg, uint16_t bg) {
   uint8_t bgHi = bg >> 8, bgLo = bg & 0xFF;
 
   SPI.beginTransaction(kSpiCfg);
-  setWindow(x, y, x + 5, y + 6); // Celda de 6x7 (incluye 1 px de separacion derecha)
-  digitalWrite(TFT_PIN_DC, HIGH);
-  digitalWrite(TFT_PIN_CS, LOW);
-
+  beginWindowWrite(x, y, x + 5, y + 6);
   for (uint8_t row = 0; row < 7; ++row) {
     uint8_t mask = static_cast<uint8_t>(1U << row);
     for (uint8_t col = 0; col < 5; ++col) {
@@ -233,11 +244,9 @@ void tftDrawChar(uint16_t x, uint16_t y, char c, uint16_t fg, uint16_t bg) {
         SPI.transfer(bgLo);
       }
     }
-    // Columna de espacio entre caracteres
     SPI.transfer(bgHi);
     SPI.transfer(bgLo);
   }
-
   digitalWrite(TFT_PIN_CS, HIGH);
   SPI.endTransaction();
 }
@@ -252,12 +261,10 @@ void tftDrawText(uint16_t x, uint16_t y, const char* str, uint16_t fg, uint16_t 
 void tftDrawDashboardStatic() {
   tftFillRect(0, 0, TFT_W, TFT_H, COL_BG);
 
-  // Barra superior (estado de red + IP) y linea de acento
   tftFillRect(0, 0, TFT_W, 19, COL_HDR_BG);
   tftFillRect(38, 4, 1, 11, COL_FRAME);
   tftFillRect(0, 19, TFT_W, 1, COL_CYAN);
 
-  // Etiquetas y marcos de las 3 barras de telemetria (80 px utiles de ancho)
   tftDrawText(6, 26, "CPU", COL_MUTED, COL_BG);
   tftDrawRect(30, 25, 84, 9, COL_FRAME);
 
@@ -269,30 +276,25 @@ void tftDrawDashboardStatic() {
 }
 
 void tftUpdateDashboard(bool netOnline, const char* ip, int cpuPct, int ramPct, int tempC) {
-  // 1. Indicador LED + texto de estado de red
   uint16_t netColor = netOnline ? COL_GREEN : COL_RED;
   tftFillRect(5, 6, 6, 7, netColor);
   tftDrawText(15, 6, netOnline ? "NET" : "OFF", netColor, COL_HDR_BG);
 
-  // 2. Direccion IP fija a 15 caracteres (rellena con espacios para limpiar digitos previos)
   char ipBuf[16];
   snprintf(ipBuf, sizeof(ipBuf), "%-15.15s", ip ? ip : "OFFLINE");
   tftDrawText(44, 6, ipBuf, COL_TEXT, COL_HDR_BG);
 
-  // 3. Fila CPU
   uint16_t cpuCol = colorForLoad(cpuPct, COL_CYAN);
   drawProgressBar(32, 27, 80, 5, cpuPct, cpuCol);
   char valBuf[8];
   snprintf(valBuf, sizeof(valBuf), "%3d%%", clampInt(cpuPct, 0, 100));
   tftDrawText(122, 26, valBuf, COL_TEXT, COL_BG);
 
-  // 4. Fila RAM
   uint16_t ramCol = colorForLoad(ramPct, COL_GREEN);
   drawProgressBar(32, 47, 80, 5, ramPct, ramCol);
   snprintf(valBuf, sizeof(valBuf), "%3d%%", clampInt(ramPct, 0, 100));
   tftDrawText(122, 46, valBuf, COL_TEXT, COL_BG);
 
-  // 5. Fila Temperatura (barra mapeada de 20°C a 90°C)
   int tempPct = ((clampInt(tempC, 20, 90) - 20) * 100) / 70;
   uint16_t tmpCol = colorForTemp(tempC);
   drawProgressBar(32, 67, 80, 5, tempPct, tmpCol);
