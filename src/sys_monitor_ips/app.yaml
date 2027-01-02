@@ -1,0 +1,5 @@
+name: UNO Q SysMon IPS
+description: "Monitor de sistema (Red, IP, CPU, RAM, Temp) en pantalla IPS ST7735S con driver propio"
+version: "1.0.0"
+ports: []
+bricks: []
