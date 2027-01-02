@@ -1,11 +1,11 @@
 #include "display_st7735.h"
-#include <SPI.h>
+#include <Arduino.h>
 #include <stdio.h>
 
 namespace {
 
-// 1 MHz para bring-up estable en protoboard; SPI Modo 0, MSB primero
-const SPISettings kSpiCfg(1000000, MSBFIRST, SPI_MODE0);
+constexpr uint8_t kPinSda = 11; // MOSI (D11)
+constexpr uint8_t kPinScl = 13; // SCK  (D13)
 
 // Fuente bitmap 5x7 (ASCII 32..95, columna-mayor; '^' se usa como grado °)
 const uint8_t kFont5x7[64][5] = {
@@ -75,31 +75,39 @@ const uint8_t kFont5x7[64][5] = {
   {0x40, 0x40, 0x40, 0x40, 0x40}  // '_' (95)
 };
 
+inline void sendByte(uint8_t b) {
+  for (uint8_t mask = 0x80; mask != 0; mask >>= 1) {
+    digitalWrite(kPinSda, (b & mask) ? HIGH : LOW);
+    digitalWrite(kPinScl, HIGH);
+    digitalWrite(kPinScl, LOW);
+  }
+}
+
 inline void writeCmdNoArgs(uint8_t cmd) {
   digitalWrite(TFT_PIN_CS, LOW);
   digitalWrite(TFT_PIN_DC, LOW);
-  SPI.transfer(cmd);
+  sendByte(cmd);
   digitalWrite(TFT_PIN_CS, HIGH);
 }
 
 inline void writeCmd1(uint8_t cmd, uint8_t d0) {
   digitalWrite(TFT_PIN_CS, LOW);
   digitalWrite(TFT_PIN_DC, LOW);
-  SPI.transfer(cmd);
+  sendByte(cmd);
   digitalWrite(TFT_PIN_DC, HIGH);
-  SPI.transfer(d0);
+  sendByte(d0);
   digitalWrite(TFT_PIN_CS, HIGH);
 }
 
 inline void writeCmd4(uint8_t cmd, uint8_t d0, uint8_t d1, uint8_t d2, uint8_t d3) {
   digitalWrite(TFT_PIN_CS, LOW);
   digitalWrite(TFT_PIN_DC, LOW);
-  SPI.transfer(cmd);
+  sendByte(cmd);
   digitalWrite(TFT_PIN_DC, HIGH);
-  SPI.transfer(d0);
-  SPI.transfer(d1);
-  SPI.transfer(d2);
-  SPI.transfer(d3);
+  sendByte(d0);
+  sendByte(d1);
+  sendByte(d2);
+  sendByte(d3);
   digitalWrite(TFT_PIN_CS, HIGH);
 }
 
@@ -115,7 +123,7 @@ void beginWindowWrite(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
 
   digitalWrite(TFT_PIN_CS, LOW);
   digitalWrite(TFT_PIN_DC, LOW);
-  SPI.transfer(0x2C); // RAMWR
+  sendByte(0x2C); // RAMWR
   digitalWrite(TFT_PIN_DC, HIGH);
 }
 
@@ -151,47 +159,38 @@ void drawProgressBar(uint16_t x, uint16_t y, uint16_t innerW, uint16_t innerH, i
 } // namespace
 
 void tftInit() {
-  SPI.begin();
-
-  // Configurar pines de control despues de SPI.begin() para asegurar control manual de CS
-  pinMode(TFT_PIN_CS, OUTPUT);
-  pinMode(TFT_PIN_DC, OUTPUT);
   pinMode(TFT_PIN_RES, OUTPUT);
+  pinMode(TFT_PIN_DC, OUTPUT);
+  pinMode(TFT_PIN_CS, OUTPUT);
+  pinMode(kPinSda, OUTPUT);
+  pinMode(kPinScl, OUTPUT);
+
   digitalWrite(TFT_PIN_CS, HIGH);
   digitalWrite(TFT_PIN_DC, HIGH);
+  digitalWrite(kPinScl, LOW); // SPI Modo 0: reloj inactivo en LOW
 
   // Reset hardware
   digitalWrite(TFT_PIN_RES, HIGH);
-  delay(10);
+  delay(20);
   digitalWrite(TFT_PIN_RES, LOW);
   delay(50);
   digitalWrite(TFT_PIN_RES, HIGH);
   delay(150);
 
-  SPI.beginTransaction(kSpiCfg);
   writeCmdNoArgs(0x01); // SWRESET
-  SPI.endTransaction();
   delay(150);
 
-  SPI.beginTransaction(kSpiCfg);
   writeCmdNoArgs(0x11); // SLPOUT
-  SPI.endTransaction();
   delay(150);
 
-  SPI.beginTransaction(kSpiCfg);
   writeCmd1(0x3A, 0x05); // COLMOD: RGB565 (16 bits/pixel)
   writeCmd1(0x36, 0x68); // MADCTL: Landscape + orden BGR
   writeCmdNoArgs(0x21);  // INVON: inversion tipica en IPS 0.96"
-  writeCmdNoArgs(0x13);  // NORON: modo de visualizacion normal
-  SPI.endTransaction();
+  writeCmdNoArgs(0x13);  // NORON: modo normal
   delay(20);
 
-  SPI.beginTransaction(kSpiCfg);
   writeCmdNoArgs(0x29);  // DISPON
-  SPI.endTransaction();
   delay(100);
-
-  tftFillRect(0, 0, TFT_W, TFT_H, COL_BG);
 }
 
 void tftFillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
@@ -203,14 +202,12 @@ void tftFillRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color)
   uint8_t lo = color & 0xFF;
   uint32_t total = static_cast<uint32_t>(w) * h;
 
-  SPI.beginTransaction(kSpiCfg);
   beginWindowWrite(x, y, x + w - 1, y + h - 1);
   for (uint32_t i = 0; i < total; ++i) {
-    SPI.transfer(hi);
-    SPI.transfer(lo);
+    sendByte(hi);
+    sendByte(lo);
   }
   digitalWrite(TFT_PIN_CS, HIGH);
-  SPI.endTransaction();
 }
 
 void tftDrawRect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
@@ -231,24 +228,22 @@ void tftDrawChar(uint16_t x, uint16_t y, char c, uint16_t fg, uint16_t bg) {
   uint8_t fgHi = fg >> 8, fgLo = fg & 0xFF;
   uint8_t bgHi = bg >> 8, bgLo = bg & 0xFF;
 
-  SPI.beginTransaction(kSpiCfg);
   beginWindowWrite(x, y, x + 5, y + 6);
   for (uint8_t row = 0; row < 7; ++row) {
     uint8_t mask = static_cast<uint8_t>(1U << row);
     for (uint8_t col = 0; col < 5; ++col) {
       if (glyph[col] & mask) {
-        SPI.transfer(fgHi);
-        SPI.transfer(fgLo);
+        sendByte(fgHi);
+        sendByte(fgLo);
       } else {
-        SPI.transfer(bgHi);
-        SPI.transfer(bgLo);
+        sendByte(bgHi);
+        sendByte(bgLo);
       }
     }
-    SPI.transfer(bgHi);
-    SPI.transfer(bgLo);
+    sendByte(bgHi);
+    sendByte(bgLo);
   }
   digitalWrite(TFT_PIN_CS, HIGH);
-  SPI.endTransaction();
 }
 
 void tftDrawText(uint16_t x, uint16_t y, const char* str, uint16_t fg, uint16_t bg) {
